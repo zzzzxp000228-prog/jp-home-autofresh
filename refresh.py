@@ -23,7 +23,7 @@ CSV_URLS = [
     "https://raw.githubusercontent.com/GeorgeXie2333/vpngate-list-mirror/main/data/vpngate.csv",
 ]
 OUT = "jp-home.yaml"
-KEEP = 20
+KEEP = 40
 CANDIDATES = 48
 MIN_OK = 5
 
