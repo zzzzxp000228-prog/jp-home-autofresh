@@ -22,16 +22,16 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pyyaml
-      - name: Regenerate jp-home.yaml
+      - name: Regenerate jp-home.yaml and kr-home.yaml
         run: python3 refresh.py
       - name: Commit if changed
         run: |
-          if git diff --quiet -- jp-home.yaml; then
+          if [ -z "$(git status --porcelain -- jp-home.yaml kr-home.yaml)" ]; then
             echo "No change."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add jp-home.yaml
-          git commit -m "refresh JP home nodes"
+          git add jp-home.yaml kr-home.yaml
+          git commit -m "refresh JP+KR home nodes"
           git push
