@@ -22,7 +22,7 @@ CSV_URLS = [
     "https://cdn.jsdelivr.net/gh/GeorgeXie2333/vpngate-list-mirror@latest/data/vpngate.csv",
     "https://raw.githubusercontent.com/GeorgeXie2333/vpngate-list-mirror/main/data/vpngate.csv",
 ]
-OUT = "jp-home.yaml"
+COUNTRIES = [("JP", "jp-home.yaml", "Japanese"), ("KR", "kr-home.yaml", "Korean")]
 KEEP = 40
 CANDIDATES = 48
 MIN_OK = 5
@@ -43,13 +43,13 @@ def fetch_csv():
     raise SystemExit("ERROR: could not fetch mirror CSV (%s); keeping old file" % last)
 
 
-def parse_rows(text):
+def parse_rows(text, country):
     lines = [l for l in text.splitlines() if l and not l.startswith("*")]
     lines = [l[1:] if l.startswith("#") else l for l in lines]
     reader = csv.DictReader(io.StringIO("\n".join(lines)))
     rows = []
     for r in reader:
-        if (r.get("CountryShort") or "").strip().upper() != "JP":
+        if (r.get("CountryShort") or "").strip().upper() != country:
             continue
         host = (r.get("HostName") or "").strip()
         if host.startswith("public-vpn"):
@@ -137,11 +137,10 @@ def clean(s, limit=24):
     return s or "node"
 
 
-def main():
+def build(text, src, country, out, label):
     import yaml  # pyyaml; workflow installs it
 
-    text, src = fetch_csv()
-    rows = parse_rows(text)[:CANDIDATES]
+    rows = parse_rows(text, country)[:CANDIDATES]
     verdicts = ip_check([(r.get("IP") or "").strip() for _, r in rows])
 
     proxies, report = [], []
@@ -164,7 +163,7 @@ def main():
             continue
         host = (r.get("HostName") or "").strip()
         suffix = hashlib.sha1(("%s|%s" % (ip, host)).encode()).hexdigest()[:4]
-        name = "JP-%02d-%s-%s" % (len(proxies) + 1, clean(host), suffix)
+        name = "%s-%02d-%s-%s" % (country, len(proxies) + 1, clean(host), suffix)
         p = {
             "name": name,
             "type": "openvpn",
@@ -194,22 +193,29 @@ def main():
         })
 
     if len(proxies) < MIN_OK:
-        print("ERROR: only %d usable nodes; keeping previous %s" % (len(proxies), OUT),
-              file=sys.stderr)
+        print("ERROR: only %d usable %s nodes; keeping previous %s"
+              % (len(proxies), country, out), file=sys.stderr)
         return 1
 
-    header = ("# Japanese residential VPN Gate nodes (auto-refreshed).\n"
+    header = ("# %s residential VPN Gate nodes (auto-refreshed).\n"
               "# Source: %s\n"
-              "# Provider file only: main config adds dialer-proxy via override.\n" % src)
+              "# Provider file only: main config adds dialer-proxy via override.\n"
+              % (label, src))
     body = yaml.safe_dump({"proxies": proxies}, allow_unicode=True,
                           sort_keys=False, width=10 ** 6)
-    with open(OUT + ".tmp", "w", encoding="utf-8") as f:
+    with open(out + ".tmp", "w", encoding="utf-8") as f:
         f.write(header + body)
     import os
-    os.replace(OUT + ".tmp", OUT)
-    print(json.dumps({"nodes": len(proxies), "source": src, "report": report},
-                     ensure_ascii=False))
+    os.replace(out + ".tmp", out)
+    print(json.dumps({"country": country, "nodes": len(proxies),
+                      "source": src, "report": report}, ensure_ascii=False))
     return 0
+
+
+def main():
+    text, src = fetch_csv()
+    results = [build(text, src, c, o, l) for c, o, l in COUNTRIES]
+    return 0 if any(r == 0 for r in results) else 1
 
 
 if __name__ == "__main__":
